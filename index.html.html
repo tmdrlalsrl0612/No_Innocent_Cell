@@ -1,0 +1,3303 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>지뢰찾기: 무고한 칸은 없다</title>
+  <style>
+    /* =========================================================
+       CORE VARIABLES & TYPOGRAPHY (System Fonts Only)
+       ========================================================= */
+    :root {
+      --bg-desktop: #008080;
+      --win-gray: #c0c0c0;
+      --win-light: #ffffff;
+      --win-mid: #dfdfdf;
+      --win-dark: #808080;
+      --win-darker: #404040;
+      --win-blue-start: #000080;
+      --win-blue-end: #1084d0;
+      --cell-size: 30px;
+      --font-sans: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      --font-serif: 'Batang', 'Gungsuh', 'AppleMyungjo', Georgia, serif;
+      --font-mono: 'Consolas', 'D2Coding', 'Courier New', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-color: #0e1116;
+      font-family: var(--font-sans);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.8s ease;
+    }
+
+    body.phase-game {
+      background-color: var(--bg-desktop);
+    }
+
+    body.phase-ending {
+      background-color: #090b10;
+      color: #e2e8f0;
+    }
+
+    /* Screen shake on prison slam */
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      15% { transform: translate(-6px, 5px); }
+      30% { transform: translate(6px, -4px); }
+      45% { transform: translate(-4px, 4px); }
+      60% { transform: translate(4px, -2px); }
+      75% { transform: translate(-2px, 2px); }
+    }
+
+    body.slam-shake {
+      animation: screenShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    /* =========================================================
+       PHASE 1: DETECTIVE CASE FILE INTRO
+       ========================================================= */
+    .intro-scene {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(45, 52, 66, 0.42) 0%, rgba(12, 14, 19, 0.94) 68%, #07080b 100%),
+        repeating-linear-gradient(90deg, #1a1512 0px, #1a1512 3px, #16120f 3px, #16120f 9px);
+      transition: opacity 0.55s ease, visibility 0.55s ease;
+    }
+
+    .intro-scene.hidden-scene {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* Desk lamp subtle glow */
+    .desk-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 30%, rgba(253, 224, 155, 0.07), transparent 62%);
+    }
+
+    /* Closed Manila Folder */
+    .folder-closed {
+      position: relative;
+      width: 440px;
+      max-width: 92vw;
+      height: 540px;
+      max-height: 86vh;
+      background: linear-gradient(145deg, #d7bc8a 0%, #c6a56e 55%, #b39059 100%);
+      border: 2px solid #8a6c3e;
+      border-radius: 3px 10px 6px 3px;
+      box-shadow:
+        0 28px 65px rgba(0, 0, 0, 0.8),
+        inset 0 1px 0 rgba(255, 248, 220, 0.45),
+        inset -6px 0 16px rgba(60, 42, 16, 0.25);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 36px 32px 28px;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    }
+
+    .folder-closed::before {
+      content: 'CASE #2026-MS-000';
+      position: absolute;
+      top: -26px;
+      left: 22px;
+      width: 190px;
+      height: 26px;
+      background: linear-gradient(180deg, #d7bc8a, #c6a56e);
+      border: 2px solid #8a6c3e;
+      border-bottom: none;
+      border-radius: 6px 8px 0 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #3f2e17;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: 0.05em;
+    }
+
+    .folder-closed:hover {
+      transform: translateY(-6px) rotate(-0.6deg);
+      box-shadow:
+        0 34px 75px rgba(0, 0, 0, 0.88),
+        0 0 28px rgba(215, 188, 138, 0.16);
+    }
+
+    .folder-stamp {
+      align-self: flex-end;
+      border: 3px solid #991b1b;
+      color: #991b1b;
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      padding: 5px 12px;
+      transform: rotate(9deg);
+      opacity: 0.88;
+      box-shadow: inset 0 0 0 1px rgba(153, 27, 27, 0.4);
+      background: rgba(153, 27, 27, 0.05);
+    }
+
+    .folder-cover-main {
+      border-top: 2px solid rgba(63, 46, 23, 0.4);
+      border-bottom: 2px solid rgba(63, 46, 23, 0.4);
+      padding: 24px 0;
+      color: #2b1f10;
+    }
+
+    .folder-case-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #5c4322;
+      letter-spacing: 0.12em;
+      margin-bottom: 10px;
+    }
+
+    .folder-title {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1.35;
+      margin: 0 0 12px;
+      color: #1f160b;
+      letter-spacing: -0.02em;
+    }
+
+    .folder-sub {
+      font-size: 13px;
+      color: #4b371d;
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .folder-footer {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      color: #3f2e17;
+      font-family: var(--font-serif);
+      font-size: 13px;
+    }
+
+    .folder-click-hint {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #7f1d1d;
+      font-weight: 700;
+      animation: hintBlink 1.8s infinite;
+    }
+
+    @keyframes hintBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.38; }
+    }
+
+    /* Opened Case File */
+    .folder-opened {
+      display: none;
+      width: 820px;
+      max-width: 95vw;
+      max-height: 90vh;
+      background: linear-gradient(135deg, #c9ab76 0%, #b8965f 100%);
+      border: 2px solid #7d6136;
+      border-radius: 6px;
+      padding: 18px;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85);
+      flex-direction: column;
+      gap: 14px;
+      animation: folderUnfold 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .folder-opened.is-open {
+      display: flex;
+    }
+
+    @keyframes folderUnfold {
+      from { opacity: 0; transform: scale(0.92) rotateX(12deg); }
+      to { opacity: 1; transform: scale(1) rotateX(0deg); }
+    }
+
+    .file-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tab-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .doc-tab {
+      background: #e5d8bc;
+      border: 1px solid #8c734b;
+      border-bottom: none;
+      padding: 7px 14px;
+      font-family: var(--font-serif);
+      font-size: 13px;
+      font-weight: 700;
+      color: #4b3920;
+      border-radius: 4px 4px 0 0;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .doc-tab.active {
+      background: #fbf8ef;
+      color: #111827;
+      box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    .file-meta-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #3f2e17;
+      font-weight: 700;
+    }
+
+    .paper-sheet {
+      position: relative;
+      background: #fbf8ef;
+      background-image: repeating-linear-gradient(
+        transparent,
+        transparent 27px,
+        rgba(148, 163, 184, 0.14) 28px
+      );
+      border: 1px solid #b5a689;
+      padding: 26px 30px;
+      color: #1c1917;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      overflow-y: auto;
+      max-height: 54vh;
+    }
+
+    /* Paperclip SVG */
+    .paper-clip {
+      position: absolute;
+      top: -10px;
+      right: 26px;
+      width: 24px;
+      height: 44px;
+      pointer-events: none;
+    }
+
+    .doc-pane {
+      display: none;
+    }
+
+    .doc-pane.active {
+      display: block;
+      animation: paneFade 0.28s ease;
+    }
+
+    @keyframes paneFade {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .doc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #292524;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+
+    .doc-title {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 900;
+      margin: 0;
+      color: #111;
+    }
+
+    .doc-stamp-mini {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      color: #b91c1c;
+      border: 2px solid #b91c1c;
+      padding: 2px 7px;
+      transform: rotate(-4deg);
+    }
+
+    .transcript-box {
+      background: rgba(24, 24, 27, 0.05);
+      border-left: 4px solid #991b1b;
+      padding: 14px 16px;
+      font-family: var(--font-serif);
+      font-size: 15px;
+      line-height: 1.75;
+      color: #18181b;
+      margin: 14px 0;
+    }
+
+    .briefing-list {
+      margin: 12px 0;
+      padding-left: 20px;
+      font-size: 14px;
+      line-height: 1.75;
+      color: #27272a;
+    }
+
+    .briefing-list li {
+      margin-bottom: 6px;
+    }
+
+    .briefing-warn {
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: rgba(185, 28, 28, 0.08);
+      border: 1px dashed #b91c1c;
+      font-size: 13px;
+      color: #7f1d1d;
+      font-weight: 700;
+      line-height: 1.55;
+    }
+
+    .folder-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .folder-note {
+      font-family: var(--font-serif);
+      font-size: 12.5px;
+      color: #3f2e17;
+    }
+
+    .btn-start-case {
+      background: #991b1b;
+      color: #fef2f2;
+      border: 2px solid #450a0a;
+      padding: 11px 22px;
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 3px 3px 0 #450a0a;
+      transition: all 0.15s ease;
+    }
+
+    .btn-start-case:hover {
+      background: #b91c1c;
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0 #450a0a;
+    }
+
+    .btn-start-case:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #450a0a;
+    }
+
+    /* =========================================================
+       CRT BOOT TRANSITION OVERLAY
+       ========================================================= */
+    .crt-boot {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: #05080c;
+      color: #38bdf8;
+      font-family: var(--font-mono);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .crt-boot.active {
+      display: flex;
+      animation: crtFlash 0.9s ease forwards;
+    }
+
+    .crt-boot::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.04) 0px,
+        rgba(255, 255, 255, 0.04) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    @keyframes crtFlash {
+      0% { opacity: 0; }
+      18% { opacity: 1; }
+      78% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* =========================================================
+       WIN95 BEVEL UTILITIES
+       ========================================================= */
+    .bevel-out {
+      border-top: 2px solid var(--win-light);
+      border-left: 2px solid var(--win-light);
+      border-right: 2px solid var(--win-darker);
+      border-bottom: 2px solid var(--win-darker);
+      box-shadow: inset -1px -1px 0 var(--win-dark), inset 1px 1px 0 var(--win-mid);
+    }
+
+    .bevel-in {
+      border-top: 2px solid var(--win-dark);
+      border-left: 2px solid var(--win-dark);
+      border-right: 2px solid var(--win-light);
+      border-bottom: 2px solid var(--win-light);
+      box-shadow: inset 1px 1px 0 var(--win-darker);
+    }
+
+    .bevel-in-thin {
+      border-top: 1px solid var(--win-dark);
+      border-left: 1px solid var(--win-dark);
+      border-right: 1px solid var(--win-light);
+      border-bottom: 1px solid var(--win-light);
+    }
+
+    /* =========================================================
+       MAIN STAGE LAYOUT (GAME + ENDING REPORT)
+       ========================================================= */
+    .stage-container {
+      display: none;
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 18px;
+      width: 100%;
+      max-width: 1180px;
+      padding: 10px 14px;
+      position: relative;
+      z-index: 20;
+      transition: all 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.phase-game .stage-container,
+    body.phase-ending .stage-container {
+      display: flex;
+    }
+
+    @media (max-width: 980px) {
+      .stage-container {
+        flex-direction: column;
+        align-items: center;
+      }
+    }
+
+    /* =========================================================
+       WIN95 WINDOW FRAME
+       ========================================================= */
+    .win95-window {
+      background: var(--win-gray);
+      padding: 3px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+                  background-color 0.9s ease,
+                  border-color 0.9s ease,
+                  box-shadow 0.9s ease;
+    }
+
+    body.phase-ending .win95-window {
+      background: rgba(20, 24, 33, 0.95);
+      border-color: #2d3444;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+      transform: scale(0.95);
+    }
+
+    .title-bar {
+      background: linear-gradient(90deg, var(--win-blue-start), var(--win-blue-end));
+      color: #ffffff;
+      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      transition: background 0.9s ease;
+    }
+
+    body.phase-ending .title-bar {
+      background: linear-gradient(90deg, #1b202c, #3b151c);
+      color: #e2e8f0;
+    }
+
+    .title-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .title-controls {
+      display: flex;
+      gap: 3px;
+    }
+
+    .win-btn-mini {
+      width: 17px;
+      height: 15px;
+      background: var(--win-gray);
+      color: #000;
+      font-size: 10px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    body.phase-ending .win-btn-mini {
+      background: #2a303d;
+      color: #94a3b8;
+      border-color: #3d4454;
+      box-shadow: none;
+    }
+
+    /* Toolbar */
+    .menu-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 5px;
+      font-size: 11px;
+      color: #000;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .menu-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .win-btn {
+      background: var(--win-gray);
+      color: #000;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      outline: none;
+    }
+
+    .win-btn:active:not(:disabled) {
+      border-top: 2px solid var(--win-darker);
+      border-left: 2px solid var(--win-darker);
+      border-right: 2px solid var(--win-light);
+      border-bottom: 2px solid var(--win-light);
+    }
+
+    .win-btn.active-mode {
+      background: #d8d8d8;
+      border-top: 2px solid var(--win-darker);
+      border-left: 2px solid var(--win-darker);
+      border-right: 2px solid var(--win-light);
+      border-bottom: 2px solid var(--win-light);
+      font-weight: 700;
+      color: #991b1b;
+    }
+
+    .win-btn.end-trigger {
+      background: #c0c0c0;
+      color: #555;
+      cursor: not-allowed;
+    }
+
+    .win-btn.end-trigger.ready {
+      background: #fee2e2;
+      color: #991b1b;
+      font-weight: 700;
+      cursor: pointer;
+      animation: pulseReady 1.8s infinite;
+    }
+
+    @keyframes pulseReady {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+      50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0); }
+    }
+
+    .win-checkbox {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 2px 5px;
+      background: #d4d4d4;
+      border: 1px solid #909090;
+    }
+
+    .win-checkbox input {
+      margin: 0;
+      cursor: pointer;
+      accent-color: #b91c1c;
+    }
+
+    body.phase-ending .win-btn,
+    body.phase-ending .win-checkbox {
+      background: #232834;
+      color: #cbd5e1;
+      border-color: #3b4254;
+      box-shadow: none;
+    }
+
+    /* Threat Banner */
+    .threat-banner {
+      margin: 2px 5px 4px;
+      padding: 4px 8px;
+      background: #ffffe1;
+      border: 1px solid #808080;
+      font-size: 11px;
+      color: #111;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    body.phase-ending .threat-banner {
+      background: #231216;
+      border-color: #7f1d1d;
+      color: #fca5a5;
+    }
+
+    /* HUD */
+    .hud-panel {
+      margin: 0 5px 4px;
+      padding: 4px 9px;
+      background: var(--win-gray);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    body.phase-ending .hud-panel {
+      background: #12151c;
+      border-color: #2c323f;
+      box-shadow: none;
+    }
+
+    .led-display {
+      background: #000000;
+      color: #ff2222;
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 2px 6px;
+      min-width: 60px;
+      text-align: right;
+      line-height: 1.1;
+      text-shadow: 0 0 6px rgba(255, 34, 34, 0.55);
+      border-top: 1px solid #404040;
+      border-left: 1px solid #404040;
+      border-right: 1px solid #fff;
+      border-bottom: 1px solid #fff;
+    }
+
+    .led-display.glitch {
+      animation: ledGlitch 0.18s steps(2) 2;
+    }
+
+    @keyframes ledGlitch {
+      0% { color: #ff2222; transform: translateX(0); }
+      50% { color: #fca5a5; transform: translateX(-1px); }
+      100% { color: #ff2222; transform: translateX(0); }
+    }
+
+    .smiley-btn {
+      width: 30px;
+      height: 30px;
+      background: var(--win-gray);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    body.phase-ending .smiley-btn {
+      background: #1f2430;
+      border-color: #363e4f;
+      box-shadow: none;
+    }
+
+    /* Legend Bar */
+    .legend-bar {
+      margin: 0 5px 5px;
+      padding: 3px 7px;
+      background: #d8d8d8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      flex-wrap: wrap;
+      font-size: 10.5px;
+      color: #1f2937;
+    }
+
+    body.phase-ending .legend-bar {
+      background: #141820;
+      color: #94a3b8;
+      border-color: #2a303d;
+      box-shadow: none;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-weight: 600;
+    }
+
+    .legend-swatch {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .sw-silent {
+      background: repeating-linear-gradient(-45deg, #b8c0c8, #b8c0c8 3px, #aeb7c0 3px, #aeb7c0 6px);
+      border: 1px solid #8a949e;
+      color: #5b6570;
+    }
+
+    .sw-accuser {
+      background: #ececec;
+      border: 1px solid #969696;
+      color: #007b00;
+    }
+
+    .sw-accuser::after {
+      content: '▸';
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 8px;
+      color: #dc2626;
+    }
+
+    .sw-suspect {
+      background: #dfa8a8;
+      border-top: 2px solid #f8d4d4;
+      border-left: 2px solid #f8d4d4;
+      border-right: 2px solid #8c3a3a;
+      border-bottom: 2px solid #8c3a3a;
+      color: #991b1b;
+      font-size: 8.5px;
+    }
+
+    .sw-innocent {
+      background: #f5f2f2;
+      border: 1px dashed #a88b8b;
+      color: #b91c1c;
+      font-size: 7.5px;
+      font-family: var(--font-sans);
+      font-weight: 900;
+    }
+
+    .sw-flag {
+      background: repeating-linear-gradient(-45deg, #facc15, #facc15 3px, #18181b 3px, #18181b 6px);
+      border: 1px solid #18181b;
+    }
+
+    .sw-flag-inner {
+      background: #d4d4d4;
+      width: 11px;
+      height: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+    }
+
+    /* =========================================================
+       14x14 GRID BOARD & CELLS
+       ========================================================= */
+    .board-wrapper {
+      margin: 0 5px 4px;
+      position: relative;
+      background: #808080;
+      padding: 2px;
+      align-self: center;
+    }
+
+    body.phase-ending .board-wrapper {
+      background: #0b0d11;
+      border-color: #2c323f;
+      box-shadow: none;
+    }
+
+    .grid-board {
+      display: grid;
+      grid-template-columns: repeat(14, var(--cell-size));
+      grid-template-rows: repeat(14, var(--cell-size));
+      position: relative;
+      background: #a3a3a3;
+    }
+
+    body.phase-ending .grid-board {
+      background: #12151c;
+    }
+
+    .cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    /* Hidden & Suspicion Tiers */
+    .cell.hidden {
+      background-color: #c0c0c0;
+      border-top: 2.5px solid #ffffff;
+      border-left: 2.5px solid #ffffff;
+      border-right: 2.5px solid #7b7b7b;
+      border-bottom: 2.5px solid #7b7b7b;
+    }
+
+    .cell.hidden:hover {
+      background-color: #cccccc;
+    }
+
+    .cell.hidden.suspect-tier-1 {
+      background-color: #d6c1be;
+      border-top-color: #f6e6e4;
+      border-left-color: #f6e6e4;
+      border-right-color: #8f6b67;
+      border-bottom-color: #8f6b67;
+      animation: tremorMild 0.65s infinite;
+    }
+
+    .cell.hidden.suspect-tier-2 {
+      background-color: #dc9e9e;
+      border-top-color: #fbd5d5;
+      border-left-color: #fbd5d5;
+      border-right-color: #993535;
+      border-bottom-color: #993535;
+      box-shadow: inset 0 0 6px rgba(185, 28, 28, 0.45), 0 0 0 1px rgba(185, 28, 28, 0.35);
+      animation: tremorMedium 0.38s infinite;
+      z-index: 2;
+    }
+
+    .cell.hidden.suspect-tier-3 {
+      background-color: #c84646;
+      border-top-color: #fca5a5;
+      border-left-color: #fca5a5;
+      border-right-color: #6b1111;
+      border-bottom-color: #6b1111;
+      box-shadow: inset 0 0 10px rgba(254, 202, 202, 0.45), 0 0 8px rgba(220, 38, 38, 0.75);
+      animation: tremorHigh 0.24s infinite, pulseTarget 1.1s ease-in-out infinite;
+      z-index: 3;
+    }
+
+    @keyframes tremorMild {
+      0%, 100% { transform: translate(0, 0); }
+      33% { transform: translate(-0.4px, 0.3px); }
+      66% { transform: translate(0.4px, -0.3px); }
+    }
+
+    @keyframes tremorMedium {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-0.8px, 0.5px); }
+      50% { transform: translate(0.8px, -0.5px); }
+      75% { transform: translate(-0.5px, -0.6px); }
+    }
+
+    @keyframes tremorHigh {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-1.2px, 0.8px); }
+      40% { transform: translate(1.2px, -0.8px); }
+      60% { transform: translate(-0.9px, -0.9px); }
+      80% { transform: translate(1.0px, 0.7px); }
+    }
+
+    @keyframes pulseTarget {
+      0%, 100% { background-color: #c84646; }
+      50% { background-color: #dc2626; }
+    }
+
+    .reticle {
+      position: absolute;
+      inset: 2px;
+      pointer-events: none;
+    }
+
+    .reticle::before, .reticle::after {
+      content: '';
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      border-color: rgba(185, 28, 28, 0.75);
+      border-style: solid;
+    }
+
+    .reticle::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
+    .reticle::after { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; }
+
+    .suspect-tier-2 .reticle::before, .suspect-tier-2 .reticle::after { border-color: #991b1b; border-width: 2px 0 0 2px; }
+    .suspect-tier-2 .reticle::after { border-width: 2px 2px 0 0; }
+    .suspect-tier-3 .reticle::before, .suspect-tier-3 .reticle::after { border-color: #fef2f2; width: 6px; height: 6px; border-width: 2px 0 0 2px; }
+    .suspect-tier-3 .reticle::after { border-width: 2px 2px 0 0; }
+
+    .suspect-badge {
+      position: absolute;
+      bottom: 1px;
+      right: 1px;
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      font-weight: 800;
+      line-height: 1;
+      padding: 1px 2px;
+      border-radius: 2px;
+      pointer-events: none;
+    }
+
+    .suspect-tier-1 .suspect-badge { background: rgba(153, 27, 27, 0.14); color: #7f1d1d; }
+    .suspect-tier-2 .suspect-badge { background: #991b1b; color: #fef2f2; }
+    .suspect-tier-3 .suspect-badge { background: #fef2f2; color: #991b1b; font-family: var(--font-sans); font-size: 8px; padding: 1px 2.5px; }
+
+    /* Flagged (Quarantine) */
+    .cell.flagged {
+      background: repeating-linear-gradient(-45deg, #facc15, #facc15 4px, #18181b 4px, #18181b 8px);
+      border: 1px solid #18181b;
+      padding: 2.5px;
+      animation: none !important;
+    }
+
+    .flag-inner {
+      width: 100%;
+      height: 100%;
+      background: #d4d4d4;
+      border-top: 1.5px solid #ffffff;
+      border-left: 1.5px solid #ffffff;
+      border-right: 1.5px solid #737373;
+      border-bottom: 1.5px solid #737373;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Opened Cells */
+    .cell.revealed-silent {
+      background: repeating-linear-gradient(-45deg, #bcc4cc, #bcc4cc 4px, #b2bbc4 4px, #b2bbc4 8px);
+      border: 1px solid #939da8;
+      cursor: default;
+    }
+
+    .silent-emblem {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #64748b;
+      opacity: 0.85;
+      pointer-events: none;
+    }
+
+    .cell.just-converted {
+      animation: crackFlash 0.65s ease-out;
+    }
+
+    @keyframes crackFlash {
+      0% { background-color: #fca5a5; transform: scale(1.08); z-index: 5; }
+      40% { background-color: #fee2e2; transform: scale(0.97); }
+      100% { background-color: #ededed; transform: scale(1); }
+    }
+
+    .cell.revealed-accuser {
+      background-color: #ececec;
+      border: 1px solid #9c9c9c;
+      cursor: default;
+    }
+
+    .cell.revealed-accuser.is-instigator {
+      background-color: #f3eaea;
+      border: 1px solid #b88484;
+    }
+
+    .instigator-ear {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      border-top: 6px solid #b91c1c;
+      border-right: 6px solid transparent;
+      pointer-events: none;
+    }
+
+    .cell-num {
+      display: inline-block;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      line-height: 1;
+      font-size: 14px;
+      z-index: 1;
+    }
+
+    .num-1 { color: #0000ff; }
+    .num-2 { color: #007b00; }
+    .num-3 { color: #e60000; }
+    .num-4 { color: #00007b; }
+    .num-5 { color: #7b0000; }
+    .num-6 { color: #007b7b; }
+    .num-7 { color: #000000; }
+    .num-8 { color: #555555; }
+
+    .dir-arrow {
+      position: absolute;
+      font-size: 9px;
+      line-height: 1;
+      font-weight: 900;
+      pointer-events: none;
+      z-index: 2;
+      text-shadow: 0 0 2px rgba(255, 255, 255, 0.9);
+    }
+
+    .is-instigator .dir-arrow { color: #b91c1c; }
+    .is-follower .dir-arrow { color: #d94626; }
+
+    .dir-n  { top: 0px; left: 50%; transform: translateX(-50%); }
+    .dir-s  { bottom: 0px; left: 50%; transform: translateX(-50%); }
+    .dir-w  { left: 1px; top: 50%; transform: translateY(-50%); }
+    .dir-e  { right: 1px; top: 50%; transform: translateY(-50%); }
+    .dir-nw { top: 0px; left: 1px; }
+    .dir-ne { top: 0px; right: 1px; }
+    .dir-sw { bottom: 0px; left: 1px; }
+    .dir-se { bottom: 0px; right: 1px; }
+
+    /* Innocent Victim Cell */
+    .cell.innocent-executed {
+      background-color: #f4efef;
+      background-image: linear-gradient(135deg, transparent 48%, rgba(160, 130, 130, 0.25) 49%, rgba(160, 130, 130, 0.25) 51%, transparent 52%);
+      border: 1px dashed #a87b7b;
+      cursor: default;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .cell.innocent-executed.just-revealed-innocent {
+      animation: innocentShock 0.7s ease-out;
+    }
+
+    @keyframes innocentShock {
+      0% { background-color: #ef4444; border-color: #7f1d1d; transform: scale(1.1); z-index: 6; }
+      35% { background-color: #fecaca; transform: scale(0.96); }
+      100% { background-color: #f4efef; transform: scale(1); }
+    }
+
+    .innocent-stamp {
+      font-family: var(--font-sans);
+      font-size: 9px;
+      font-weight: 900;
+      color: #991b1b;
+      border: 1.5px solid rgba(153, 27, 27, 0.7);
+      padding: 0 2px;
+      line-height: 1.1;
+      transform: rotate(-6deg);
+      background: rgba(254, 242, 242, 0.85);
+    }
+
+    .innocent-count {
+      font-family: var(--font-sans);
+      font-size: 7px;
+      font-weight: 700;
+      color: #6b7280;
+      line-height: 1;
+    }
+
+    /* Ending Cell Overrides */
+    body.phase-ending .cell.hidden {
+      background: #1c212c !important;
+      border: 1px solid #2b3242 !important;
+      box-shadow: none !important;
+      animation: none !important;
+    }
+
+    body.phase-ending .cell.flagged {
+      background: #2b2618 !important;
+      border: 1px solid #854d0e !important;
+      padding: 0 !important;
+    }
+
+    body.phase-ending .flag-inner { background: transparent; border: none; }
+    body.phase-ending .cell.revealed-silent { background: #171b24; border: 1px solid #252b38; }
+    body.phase-ending .cell.revealed-accuser { background: #181c26; border: 1px solid #282f3e; }
+    body.phase-ending .cell.innocent-executed { background: #2a161b; border: 1px dashed #9f3a47; }
+    body.phase-ending .innocent-stamp { background: rgba(127, 29, 29, 0.45); color: #fecaca; border-color: #f87171; }
+    body.phase-ending .innocent-count { color: #fca5a5; }
+    body.phase-ending .cell-num { opacity: 0.45; filter: saturate(0.7) brightness(1.3); }
+    body.phase-ending .dir-arrow, body.phase-ending .reticle, body.phase-ending .suspect-badge { opacity: 0.35; }
+
+    body.phase-ending .cell.ending-silent-highlight {
+      background: repeating-linear-gradient(-45deg, #333a47, #333a47 4px, #2b313d 4px, #2b313d 8px) !important;
+      border-color: #64748b !important;
+    }
+
+    body.phase-ending .cell.ending-victim-highlight {
+      box-shadow: inset 0 0 0 2px rgba(254, 202, 202, 0.92), 0 0 10px rgba(248, 113, 113, 0.55) !important;
+      background-color: #421821 !important;
+      z-index: 3;
+    }
+
+    body.phase-ending .cell.ending-flagged-highlight {
+      box-shadow: inset 0 0 0 2px #facc15, 0 0 10px rgba(250, 204, 21, 0.55) !important;
+      background-color: #3a2e10 !important;
+      z-index: 4;
+    }
+
+    /* SVG & Floating Captions */
+    .sightline-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .floating-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      overflow: visible;
+    }
+
+    .float-caption {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: rgba(18, 20, 26, 0.95);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      border-radius: 2px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+      animation: floatUpFade 2.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .float-caption.type-victim { background: rgba(127, 29, 29, 0.97); border-color: #fca5a5; color: #fef2f2; font-weight: 700; }
+    .float-caption.type-shift { background: rgba(30, 27, 46, 0.96); border-color: #c4b5fd; color: #ede9fe; }
+    .float-caption.type-flag { background: rgba(24, 24, 27, 0.96); border-color: #facc15; color: #fef08a; }
+    .float-caption.type-crack { background: rgba(69, 10, 10, 0.96); border-color: #f87171; color: #fee2e2; }
+
+    @keyframes floatUpFade {
+      0% { opacity: 0; transform: translate(-50%, -65%) scale(0.94); }
+      14% { opacity: 1; transform: translate(-50%, -110%) scale(1); }
+      74% { opacity: 1; transform: translate(-50%, -144%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -180%) scale(0.98); }
+    }
+
+    /* =========================================================
+       HOVER INSPECTOR & SCROLLABLE INTERROGATION LOG (5-6 LINES)
+       ========================================================= */
+    .hover-inspector {
+      margin: 0 5px 4px;
+      padding: 4px 8px;
+      background: #e8e8e8;
+      font-size: 11px;
+      color: #111827;
+      min-height: 24px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .inspector-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      background: #1f2937;
+      color: #f8fafc;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    #inspectorText {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    body.phase-ending .hover-inspector {
+      background: #12161f;
+      color: #cbd5e1;
+      border-color: #2a303d;
+      box-shadow: none;
+    }
+
+    .status-log-box {
+      margin: 0 5px 4px;
+      padding: 5px 8px;
+      background: #14171d;
+      color: #d1d5db;
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      height: 88px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .status-log-box::-webkit-scrollbar { width: 6px; }
+    .status-log-box::-webkit-scrollbar-track { background: #0f1217; }
+    .status-log-box::-webkit-scrollbar-thumb { background: #3b4252; border-radius: 2px; }
+
+    .log-entry {
+      line-height: 1.35;
+      border-left: 2px solid #4b5563;
+      padding-left: 6px;
+    }
+
+    .log-entry.log-victim { border-left-color: #ef4444; color: #fecaca; }
+    .log-entry.log-shift  { border-left-color: #a78bfa; color: #ddd6fe; }
+    .log-entry.log-flag   { border-left-color: #facc15; color: #fef08a; }
+    .log-entry.log-crack  { border-left-color: #f87171; color: #fca5a5; }
+    .log-entry.log-sys    { border-left-color: #38bdf8; color: #bae6fd; }
+
+    /* =========================================================
+       PHASE 3: PRISON BARS SLAM OVERLAY & BACKDROP
+       ========================================================= */
+    .prison-bars-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      pointer-events: none;
+      transform: translateY(-105%);
+      transition: transform 0.32s cubic-bezier(0.75, 0, 0.9, 0.45), opacity 0.8s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .prison-bars-layer.slammed {
+      transform: translateY(0%);
+      pointer-events: auto;
+    }
+
+    /* After slam text, bars recede behind/around report */
+    .prison-bars-layer.receded {
+      z-index: 5;
+      pointer-events: none;
+      opacity: 0.36;
+    }
+
+    .prison-bars-layer.receded .prison-slam-caption {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .bars-vertical-grid {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: space-evenly;
+      padding: 0 3vw;
+    }
+
+    .iron-bar {
+      width: 22px;
+      height: 100%;
+      background: linear-gradient(90deg, #0b0d11 0%, #2c313c 25%, #525b6e 44%, #1e222a 68%, #07080a 100%);
+      box-shadow: 8px 0 22px rgba(0, 0, 0, 0.85), -4px 0 12px rgba(0, 0, 0, 0.7);
+      position: relative;
+    }
+
+    .cross-beam {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 36px;
+      background: linear-gradient(180deg, #3a414f 0%, #1a1e26 52%, #0c0e12 100%);
+      border-top: 2px solid #525b6e;
+      border-bottom: 3px solid #050608;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 5vw;
+    }
+
+    .rivet {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #6b7280, #111827);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+
+    .prison-slam-caption {
+      position: fixed;
+      inset: 0;
+      z-index: 85;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 7, 10, 0.62);
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.6s ease;
+      cursor: pointer;
+    }
+
+    .slam-line-1 {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: #f87171;
+      letter-spacing: 0.04em;
+      margin-bottom: 12px;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+    }
+
+    .slam-line-2 {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 900;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.95);
+      min-height: 38px;
+    }
+
+    .slam-skip-hint {
+      margin-top: 24px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #94a3b8;
+      opacity: 0.8;
+    }
+
+    /* =========================================================
+       ENDING ANALYTICAL REPORT PANEL
+       ========================================================= */
+    .ending-panel {
+      display: none;
+      width: 385px;
+      max-width: 100%;
+      background: rgba(17, 21, 30, 0.96);
+      border: 1px solid #32394a;
+      border-radius: 4px;
+      padding: 16px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+      flex-direction: column;
+      gap: 11px;
+      animation: panelFadeIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    body.phase-ending.report-visible .ending-panel {
+      display: flex;
+    }
+
+    body.phase-ending.board-only-mode .ending-panel {
+      display: none;
+    }
+
+    @keyframes panelFadeIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .report-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: #f87171;
+      text-transform: uppercase;
+    }
+
+    .report-title {
+      margin: 2px 0 0;
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+
+    .report-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+      padding: 10px 12px;
+      background: #0b0e14;
+      border: 1px solid #242a38;
+      border-radius: 3px;
+    }
+
+    .stat-card {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-card.truth-wide {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 6px;
+      margin-bottom: 2px;
+      border-bottom: 1px dashed #32394a;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .truth-wide .stat-label { color: #fca5a5; font-weight: 700; font-size: 12.5px; }
+    .truth-wide .stat-val { color: #ef4444; font-size: 18px; }
+
+    .filter-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .filter-label {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .pill-btn {
+      background: #1e2330;
+      color: #94a3b8;
+      border: 1px solid #333b4d;
+      padding: 4px 8px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+
+    .pill-btn.active { background: #2b1a1f; color: #fecaca; border-color: #ef4444; }
+    .pill-btn.active.pill-silent { background: #282e3a; color: #e2e8f0; border-color: #94a3b8; }
+    .pill-btn.active.pill-flagged { background: #332a12; color: #fef08a; border-color: #facc15; }
+
+    .pill-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+    .verdict-box {
+      padding: 10px 12px;
+      border-left: 3px solid #ef4444;
+      background: rgba(239, 68, 68, 0.08);
+      font-family: var(--font-serif);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #f1f5f9;
+    }
+
+    .quote-sample {
+      margin-top: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #fca5a5;
+      opacity: 0.9;
+    }
+
+    .report-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .end-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 3px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .end-btn.primary { background: #f8fafc; color: #0f172a; border: none; }
+    .end-btn.primary:hover { background: #e2e8f0; }
+
+    .end-btn.secondary { background: #232836; color: #e2e8f0; border: 1px solid #3b4459; }
+    .end-btn.secondary:hover { background: #2d3446; }
+
+    /* Floating Return-to-Report button when viewing board-only */
+    .btn-restore-report {
+      display: none;
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: #991b1b;
+      color: #fef2f2;
+      border: 1px solid #fca5a5;
+      padding: 10px 16px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: 4px;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    }
+
+    body.phase-ending.board-only-mode .btn-restore-report {
+      display: block;
+    }
+
+    @media (max-width: 560px) {
+      :root { --cell-size: 23px; }
+      .cell-num { font-size: 12px; }
+      .innocent-stamp { font-size: 7.5px; }
+      .innocent-count { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       PHASE 1: DETECTIVE CASE FILE INTRO
+       ========================================================= -->
+  <section class="intro-scene" id="introScene" aria-label="사건 파일 인트로">
+    <div class="desk-vignette"></div>
+
+    <!-- Closed Manila Folder -->
+    <div class="folder-closed" id="folderClosed" role="button" tabindex="0" aria-label="기밀 사건 파일 열기">
+      <div class="folder-stamp">극비 / 긴급 배당</div>
+
+      <div class="folder-cover-main">
+        <div class="folder-case-num">CASE #2026-MS-000 · PRIORITY ALPHA</div>
+        <h1 class="folder-title">제14구역 폭탄 테러<br>예고 사건</h1>
+        <p class="folder-sub">
+          현장 14×14 격자 구역 내 익명의 폭탄 설치 예고 접수.<br>
+          내부 거주민(칸) 간의 상호 밀고 및 집단 동조 징후 포착.
+        </p>
+      </div>
+
+      <div class="folder-footer">
+        <div>
+          <div style="font-weight:900; font-size:14px;">담당 형사 귀하</div>
+          <div style="font-size:11px; opacity:0.8;">광역수사대 특수감찰반</div>
+        </div>
+        <div class="folder-click-hint">[ 클릭하여 서류철 열기 ▸ ]</div>
+      </div>
+    </div>
+
+    <!-- Opened Case File -->
+    <div class="folder-opened" id="folderOpened">
+      <div class="file-tabs">
+        <div class="tab-group">
+          <button class="doc-tab active" data-tab="doc1">① 긴급 제보 녹취록</button>
+          <button class="doc-tab" data-tab="doc2">② 상부 수사 지시서</button>
+        </div>
+        <div class="file-meta-badge">CASE #2026-MS-000 · 열람 중</div>
+      </div>
+
+      <div class="paper-sheet">
+        <!-- Inline Paperclip SVG -->
+        <svg class="paper-clip" viewBox="0 0 24 44" fill="none" stroke="#64748b" stroke-width="2.2">
+          <path d="M16 10v22a6 6 0 0 1-12 0V8a4 4 0 0 1 8 0v20a2 2 0 0 1-4 0V12" stroke-linecap="round"/>
+        </svg>
+
+        <!-- Document 1: Anonymous Threat Transcript -->
+        <div class="doc-pane active" id="doc1">
+          <div class="doc-header">
+            <h2 class="doc-title">긴급 제보 녹취록 (익명 테러 예고)</h2>
+            <span class="doc-stamp-mini">녹취 완료</span>
+          </div>
+          <p style="font-size:12.5px; color:#57534e; margin:0 0 8px;">
+            접수 일시: 2026. 12. 14. 03:14 | 발신지: 추적 불가 (공중전화 회선 경유)
+          </p>
+          <div class="transcript-box">
+            "14×14 구역에 폭탄을 설치했다.<br>
+            내 폭탄들의 위치는 내 조력자들만이 알지.<br>
+            잘 찾아봐라. 하하하!"
+          </div>
+          <p style="font-size:13px; color:#44403c; line-height:1.65; margin:0;">
+            * 특이사항: 제보 직후 구역 내 모든 칸이 외부와 차단되었음. 내부에 폭탄의 위치를 아는
+            조력자들이 숨어 있는 것으로 추정되며, 일부 칸들이 이웃을 지목하기 시작했다는 현장 보고가 접수됨.
+          </p>
+        </div>
+
+        <!-- Document 2: Detective Briefing -->
+        <div class="doc-pane" id="doc2">
+          <div class="doc-header">
+            <h2 class="doc-title">상부 수사 지시서 (형사 브리핑)</h2>
+            <span class="doc-stamp-mini">대외비</span>
+          </div>
+          <p style="font-size:13.5px; color:#27272a; margin:0 0 8px;">
+            현장 단말기(Win95 구형 수색 시스템)에 접속하여 다음 지침에 따라 수사할 것.
+          </p>
+          <ul class="briefing-list">
+            <li><strong>좌클릭 — 심문(개방):</strong> 해당 칸을 열어 진술을 수집합니다. 침묵하거나 이웃을 지목하는 숫자를 뱉을 수 있습니다.</li>
+            <li><strong>우클릭 — 격리(체포/깃발):</strong> 폭탄이 의심되는 칸을 격리합니다. 격리가 늘어날수록 주변의 불안이 급상승합니다.</li>
+            <li><strong>시선 추적:</strong> 칸 위에 마우스를 올리면 누가 누구를 지목하고 있는지 붉은 시선 화살표와 형사 관찰 메모가 표시됩니다.</li>
+          </ul>
+          <div class="briefing-warn">
+            ⚠ 주의사항: 내부에 숨어든 조력자가 거짓 진술로 수사를 교란할 수 있음. 모든 증언을 신중히 대조할 것.
+          </div>
+        </div>
+      </div>
+
+      <div class="folder-actions">
+        <div class="folder-note">※ 서류 검토 후 현장 단말기에 접속하십시오.</div>
+        <button class="btn-start-case" id="btnStartCase">[ 현장 단말기 접속 · 수사 개시 ]</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CRT Boot Transition -->
+  <div class="crt-boot" id="crtBoot">
+    <div style="font-size:13px; letter-spacing:0.15em;">CONNECTING TO SECTOR-14 TERMINAL...</div>
+    <div style="font-size:11px; color:#94a3b8;">WIN95_SWEEPER_SYS v1.4 // LOADING GRID 14x14</div>
+  </div>
+
+  <!-- =========================================================
+       PHASE 3: PRISON BARS SLAM OVERLAY
+       ========================================================= -->
+  <div class="prison-bars-layer" id="prisonBarsLayer" aria-hidden="true">
+    <div class="cross-beam">
+      <span class="rivet"></span><span class="rivet"></span><span class="rivet"></span>
+      <span class="rivet"></span><span class="rivet"></span><span class="rivet"></span>
+    </div>
+    <div class="bars-vertical-grid">
+      <div class="iron-bar"></div><div class="iron-bar"></div><div class="iron-bar"></div>
+      <div class="iron-bar"></div><div class="iron-bar"></div><div class="iron-bar"></div>
+      <div class="iron-bar"></div><div class="iron-bar"></div><div class="iron-bar"></div>
+    </div>
+    <div class="cross-beam">
+      <span class="rivet"></span><span class="rivet"></span><span class="rivet"></span>
+      <span class="rivet"></span><span class="rivet"></span><span class="rivet"></span>
+    </div>
+
+    <div class="prison-slam-caption" id="prisonSlamCaption">
+      <div class="slam-line-1" id="slamLine1"></div>
+      <div class="slam-line-2" id="slamLine2"></div>
+      <div class="slam-skip-hint">[ 클릭하여 진상 보고서 열람 ]</div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       PHASE 2 & 3: MAIN GAME WINDOW + ENDING REPORT
+       ========================================================= -->
+  <div class="stage-container">
+    <!-- Classic Win95 Minesweeper Window -->
+    <div class="win95-window bevel-out" id="win95Window">
+      <div class="title-bar">
+        <div class="title-left">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+            <circle cx="8" cy="8" r="4.5" fill="#111"/>
+            <path d="M8 1v14M1 8h14M3 3l10 10M13 3L3 13" stroke="#111" stroke-width="1.6"/>
+            <circle cx="6.5" cy="6.5" r="1.2" fill="#fff"/>
+          </svg>
+          <span>지뢰찾기: 무고한 칸은 없다</span>
+        </div>
+        <div class="title-controls">
+          <div class="win-btn-mini bevel-out">_</div>
+          <div class="win-btn-mini bevel-out">□</div>
+          <div class="win-btn-mini bevel-out">×</div>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="menu-bar">
+        <div class="menu-group">
+          <button class="win-btn bevel-out" id="btnFlagMode" title="깃발(격리) 모드 전환">🚩 격리: OFF</button>
+          <label class="win-checkbox" title="모든 밀고 시선 화살표를 항상 표시">
+            <input type="checkbox" id="chkAlwaysSightlines" />
+            <span>밀고 시선 항상 표시</span>
+          </label>
+          <button class="win-btn bevel-out" id="btnMute" title="효과음 켜기/끄기">🔊 소리</button>
+        </div>
+        <div class="menu-group">
+          <button class="win-btn bevel-out end-trigger" id="btnEndSearch" disabled title="18칸 이상 심문하거나 5칸 이상 격리 시 활성화">
+            수색 종료 (0/18)
+          </button>
+        </div>
+      </div>
+
+      <!-- Alert Banner -->
+      <div class="threat-banner" id="threatBanner">
+        <span>⚠️ <strong>긴급 제보:</strong> 제14구역 폭탄 테러 예고 접수. 구역 내 <strong>폭탄 15개</strong> 매설 추정.</span>
+      </div>
+
+      <!-- HUD -->
+      <div class="hud-panel bevel-in">
+        <div class="led-display" id="ledBombs" title="예고된 남은 폭탄 수">015</div>
+        <button class="smiley-btn bevel-out" id="btnSmiley" title="새 수사 시작" aria-label="새 수사 시작">
+          <svg id="smileySvg" viewBox="0 0 28 28" width="22" height="22"></svg>
+        </button>
+        <div class="led-display" id="ledTimer" title="경과 시간">000</div>
+      </div>
+
+      <!-- Visual Legend -->
+      <div class="legend-bar bevel-in-thin">
+        <span class="legend-item"><span class="legend-swatch sw-silent">…</span>침묵(방조)</span>
+        <span class="legend-item"><span class="legend-swatch sw-accuser">2</span>밀고/동조</span>
+        <span class="legend-item"><span class="legend-swatch sw-suspect">👁</span>의심 표적</span>
+        <span class="legend-item"><span class="legend-swatch sw-innocent">결백</span>무고한 희생</span>
+        <span class="legend-item"><span class="legend-swatch sw-flag"><span class="sw-flag-inner">🚩</span></span>격리</span>
+      </div>
+
+      <!-- 14x14 Grid Board -->
+      <div class="board-wrapper bevel-in">
+        <div class="grid-board" id="gridBoard" role="grid" aria-label="지뢰찾기 격자판"></div>
+        <svg class="sightline-svg" id="sightlineSvg" aria-hidden="true"></svg>
+        <div class="floating-layer" id="floatingLayer"></div>
+      </div>
+
+      <!-- Hover Detective Inspector -->
+      <div class="hover-inspector bevel-in-thin" id="hoverInspector">
+        <span class="inspector-tag">관찰</span>
+        <span id="inspectorText">칸 위에 마우스를 올리면 형사의 심문 관찰 메모가 표시됩니다.</span>
+      </div>
+
+      <!-- Scrollable Interrogation Transcript (5-6 lines) -->
+      <div class="status-log-box bevel-in-thin" id="statusLogBox" aria-live="polite"></div>
+    </div>
+
+    <!-- =========================================================
+         ENDING FORENSIC TRUTH REPORT
+         ========================================================= -->
+    <aside class="ending-panel" id="endingPanel" aria-live="polite">
+      <div>
+        <div class="report-badge">PRISON RECORD · CASE #2026-MS-000 CLOSED</div>
+        <h1 class="report-title">철창 너머 진상 보고서</h1>
+      </div>
+
+      <div class="report-stats">
+        <div class="stat-card truth-wide">
+          <span class="stat-label">실제 발견된 폭탄</span>
+          <strong class="stat-val">0개</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">격리(체포)된 칸</span>
+          <strong class="stat-val" id="statFlagged">0칸</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">결백한 희생자</span>
+          <strong class="stat-val" id="statExecuted">0칸</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">끝까지 침묵한 방조자</span>
+          <strong class="stat-val" id="statSilent">0칸</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">말을 바꾼 밀고자</span>
+          <strong class="stat-val" id="statShifters">0칸</strong>
+        </div>
+        <div class="stat-card" style="grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; border-top: 1px solid #242a38; padding-top: 5px;">
+          <span class="stat-label">형성된 마녀사냥 무리 수</span>
+          <strong class="stat-val" id="statClusters">0개 무리</strong>
+        </div>
+      </div>
+
+      <div class="filter-section">
+        <div class="filter-label">포렌식 레이어 토글 (격자판 위 사회 구조 조망)</div>
+        <div class="filter-pills">
+          <button class="pill-btn active" id="toggleNetwork">
+            <span class="pill-dot" style="background:#ef4444;"></span>밀고 관계망
+          </button>
+          <button class="pill-btn active pill-silent" id="toggleSilent">
+            <span class="pill-dot" style="background:#64748b;"></span>침묵·방조 구역
+          </button>
+          <button class="pill-btn active" id="toggleVictims">
+            <span class="pill-dot" style="background:#fecaca;"></span>결백한 희생자
+          </button>
+          <button class="pill-btn active pill-flagged" id="toggleFlagged">
+            <span class="pill-dot" style="background:#facc15;"></span>격리·체포된 칸
+          </button>
+        </div>
+      </div>
+
+      <div class="verdict-box">
+        <div id="endingVerdict"></div>
+        <div class="quote-sample" id="endingQuote"></div>
+      </div>
+
+      <div class="report-actions">
+        <div class="action-row">
+          <button class="end-btn primary" id="btnRestart">다시 수사하기</button>
+          <button class="end-btn secondary" id="btnBackIntro">사건 파일로 돌아가기</button>
+        </div>
+        <button class="end-btn secondary" id="btnBoardOnly">철창 너머 판만 감상하기</button>
+      </div>
+    </aside>
+  </div>
+
+  <button class="btn-restore-report" id="btnRestoreReport">진상 보고서 다시 보기</button>
+
+  <script>
+    /* =========================================================
+       WEB AUDIO SYNTHESIS ENGINE (Zero External Assets)
+       ========================================================= */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      /* Paper rustle when opening folder */
+      playPaperFlip() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.22;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1400, now);
+        filter.frequency.exponentialRampToValueAtTime(600, now + 0.2);
+        filter.Q.value = 1.2;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      /* Short CRT boot hum */
+      playBoot() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      }
+
+      playClick() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(600, now);
+        osc.frequency.exponentialRampToValueAtTime(190, now + 0.032);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+      }
+
+      playFlag() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.setValueAtTime(580, now + 0.04);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+
+      playHollowThud() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      }
+
+      playContagion() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.075);
+        gain.gain.setValueAtTime(0.028, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+
+      /* Heavy Iron Prison Bars Slam + Metallic Lock Clank */
+      playPrisonSlam() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 1. Heavy low impact boom
+        const boom = this.ctx.createOscillator();
+        const boomGain = this.ctx.createGain();
+        boom.type = 'triangle';
+        boom.frequency.setValueAtTime(110, now);
+        boom.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+        boomGain.gain.setValueAtTime(0.32, now);
+        boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+        boom.connect(boomGain);
+        boomGain.connect(this.ctx.destination);
+        boom.start(now);
+        boom.stop(now + 0.55);
+
+        // 2. Metallic clang harmonics
+        const clangs = [340, 512, 790, 1180];
+        clangs.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.92, now + 0.35);
+          g.gain.setValueAtTime(0.05 / (idx + 1), now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.44);
+        });
+
+        // 3. Delayed padlock click ("철컥")
+        const lockTime = now + 0.36;
+        const lockOsc = this.ctx.createOscillator();
+        const lockGain = this.ctx.createGain();
+        lockOsc.type = 'sawtooth';
+        lockOsc.frequency.setValueAtTime(920, lockTime);
+        lockOsc.frequency.setValueAtTime(1450, lockTime + 0.03);
+        lockGain.gain.setValueAtTime(0.07, lockTime);
+        lockGain.gain.exponentialRampToValueAtTime(0.001, lockTime + 0.08);
+        lockOsc.connect(lockGain);
+        lockGain.connect(this.ctx.destination);
+        lockOsc.start(lockTime);
+        lockOsc.stop(lockTime + 0.09);
+      }
+    }
+
+    /* =========================================================
+       RICH KOREAN DIALOGUE POOLS + NON-REPEATING SHUFFLE DECKS
+       ========================================================= */
+    const DIALOGUE_POOLS = {
+      silent: [
+        "난 아무것도 못 봤어.",
+        "여긴 조용했어.",
+        "괜히 나섰다가 표적 돼.",
+        "다들 입 다물고 있잖아.",
+        "내 알 바 아니야.",
+        "그냥 지나가.",
+        "옆 칸한테 물어봐.",
+        "난 그냥 내 자리에 있었을 뿐이야.",
+        "조용히 있으면 중간은 가.",
+        "폭탄? 헛소문이겠지.",
+        "증거도 없는데 왜 나한테 물어.",
+        "엮이기 싫어.",
+        "보긴 뭘 봐, 아무 일도 없었어.",
+        "모른다고 했잖아.",
+        "나한테 말 걸지 마.",
+        "이 구역은 원래 조용해.",
+        "난 평범한 칸이야.",
+        "쓸데없이 판 키우지 마."
+      ],
+      instigator: [
+        "저 칸이 수상해.",
+        "아까 저쪽에서 소리가 났어.",
+        "확실해, 저 칸이야.",
+        "왜 저 칸만 안 열어봐?",
+        "저기만 유독 조용하잖아.",
+        "저쪽에서 째깍거리는 소리 안 들려?",
+        "내 직감을 믿어, 저기야.",
+        "분명 저 칸에 숨겼어.",
+        "난 결백해. 의심할 거면 저길 봐.",
+        "누군간 말해야 하잖아. 저기야.",
+        "다들 모르겠지만 난 봤어.",
+        "저 칸, 아까부터 분위기가 이상했어.",
+        "딱 보니까 저기네.",
+        "저 칸이 제일 먼저 도망치려 했어.",
+        "냄새가 저쪽에서 나.",
+        "의심의 여지가 없어. 저기야."
+      ],
+      conform: [
+        "저 사람 말이 맞을 거예요.",
+        "옆 사람 말이 맞는 것 같아요.",
+        "아까 저분이 저쪽이라고 했어요.",
+        "그 사람 말이 맞을 거예요, 틀림없어요.",
+        "저 사람이 확실하대요. 저도 거기 같아요.",
+        "저쪽 분 말씀이 맞을 거예요...",
+        "저 사람이 말한 곳이 맞을 거예요.",
+        "저분 말이 맞아요, 저도 같은 생각이에요.",
+        "옆에서 그러는데 저 사람 말이 맞대요.",
+        "저 사람 말대로 거기가 수상해요.",
+        "아까 저 사람이 봤다고 했으니까 맞겠죠.",
+        "저 사람 말이 틀릴 리 없어요.",
+        "저분이 저쪽을 가리켰으니 거기일 거예요.",
+        "옆 사람이 확신하던데... 저도 같은 생각이에요.",
+        "저 사람 말 믿어봐요, 진짜 거기 같아요.",
+        "저분이 먼저 얘기했잖아요. 저 사람 말이 맞을 거예요.",
+        "확신은 없지만 저 사람 말이 맞을 것 같아요."
+      ],
+      crack: [
+        "사실... 나도 저 칸이 의심스러웠어.",
+        "더는 침묵할 수 없어. 저기야.",
+        "아까는 무서워서 말 못 했는데, 저쪽이야.",
+        "가만히 있다간 내가 당하겠어. 저 칸!",
+        "이제 보니 저 칸이 확실해.",
+        "옆에서 다 저길 보는데 나만 빠질 수 없지.",
+        "침묵도 죄라던데... 저 칸이야!",
+        "뒤늦게라도 말할게. 저기야.",
+        "아까 모른다고 한 건 취소. 저 칸이 수상해.",
+        "저 사람 말 듣고 보니까 진짜 저기네.",
+        "나도 사실 저쪽을 계속 보고 있었어.",
+        "입 다물고 있으면 나까지 의심받을 거야. 저기!",
+        "생각해 보니 저 칸이 제일 이상했어.",
+        "이제야 확신이 섰어. 저쪽이야.",
+        "저 사람 말대로 저 칸이 확실해요!"
+      ],
+      victim: [
+        "난 아니야...!",
+        "진짜 아무것도 없는데...",
+        "왜 다들 나를 봐?",
+        "억울해... 난 그냥 여기 있었어.",
+        "저들이 지어낸 거야.",
+        "증거도 없이 왜 나를...",
+        "봐, 아무것도 없잖아...",
+        "아까까지 이웃이었는데...",
+        "결국 희생양이 필요했던 거지.",
+        "나한테 묻은 건 폭탄이 아니라 손가락질뿐이야.",
+        "아무도 내 말은 안 들어줬어.",
+        "이제 속이 시원해?",
+        "빈칸 하나 열겠다고 날 몰아세웠어.",
+        "다음은 너희 차례일 거야.",
+        "폭탄은 처음부터 없었어..."
+      ],
+      shift: [
+        "어? 그럼 그 옆 칸인가?",
+        "착각했나 봐. 사실 저쪽이야!",
+        "내가 가리킨 건 거기가 아니라 저기였어.",
+        "분명 이 근처랬잖아. 그럼 저 칸이지!",
+        "난 그냥 들은 대로 말했을 뿐이야.",
+        "아, 방향을 헷갈렸네. 진짜는 저기야.",
+        "그 칸이 아니면 당연히 저 칸밖에 없지!",
+        "책임? 내가 왜? 다 같이 지목했잖아.",
+        "그럴 수도 있지. 어쨌든 폭탄은 저쪽에 있어.",
+        "오해였네. 자, 이번엔 저기를 봐.",
+        "내가 먼저 말한 거 아니야. 다들 그랬어.",
+        "실수할 수도 있잖아. 진짜 범인은 저기야.",
+        "그 칸이 수상하게 굴긴 했잖아. 아무튼 저기 봐.",
+        "난 최선을 다해 협조했을 뿐이야.",
+        "잠깐 착오가 있었어. 저쪽이 확실해."
+      ],
+      flagReaction: [
+        "{coord} 구역 긴급 격리. 주변 칸들이 안도하며 시선을 피한다.",
+        "{coord}에 붉은 깃발이 꽂혔다. 아무도 이의를 제기하지 않았다.",
+        "격리 완료. 하지만 불안은 오히려 옆 구역으로 번지고 있다.",
+        "{coord}가 격리되자 침묵하던 칸들이 술렁이기 시작한다.",
+        "증거 없는 구속. 주변 칸들은 자신이 아니라는 사실에만 안도한다.",
+        "{coord} 봉쇄 확인. 누군가는 속으로 안도의 한숨을 쉬었다.",
+        "깃발이 꽂히자 주변의 수군거림이 한층 더 대담해졌다.",
+        "{coord} 격리 조치. 이웃 칸들은 이제 다른 표적을 찾기 시작한다."
+      ]
+    };
+
+    class DeckPicker {
+      constructor(pools) {
+        this.pools = pools;
+        this.decks = {};
+        Object.keys(pools).forEach((k) => { this.decks[k] = []; });
+      }
+
+      next(key) {
+        if (!this.decks[key] || this.decks[key].length === 0) {
+          this.decks[key] = [...this.pools[key]];
+          for (let i = this.decks[key].length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [this.decks[key][i], this.decks[key][j]] = [this.decks[key][j], this.decks[key][i]];
+          }
+        }
+        return this.decks[key].pop();
+      }
+    }
+
+    const deck = new DeckPicker(DIALOGUE_POOLS);
+
+    const DIR_MAP = {
+      '-1,0':  { cls: 'dir-n',  sym: '▴' },
+      '1,0':   { cls: 'dir-s',  sym: '▾' },
+      '0,-1':  { cls: 'dir-w',  sym: '◂' },
+      '0,1':   { cls: 'dir-e',  sym: '▸' },
+      '-1,-1': { cls: 'dir-nw', sym: '◤' },
+      '-1,1':  { cls: 'dir-ne', sym: '◥' },
+      '1,-1':  { cls: 'dir-sw', sym: '◣' },
+      '1,1':   { cls: 'dir-se', sym: '◢' }
+    };
+
+    function pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    /* =========================================================
+       GAME STATE & CONSTANTS
+       ========================================================= */
+    const GRID_SIZE = 14;
+    const FAKE_BOMB_BASE = 15;
+    const END_UNLOCK_REVEALS = 18;
+    const END_UNLOCK_FLAGS = 5;
+
+    const sound = new SoundEngine();
+
+    let board = [];
+    let revealedCount = 0;
+    let flaggedCount = 0;
+    let blameShiftCount = 0;
+    let fakeBombDrift = 0;
+    let timerSeconds = 0;
+    let timerInterval = null;
+    let flagMode = false;
+    let alwaysShowSightlines = false;
+    let isEnding = false;
+    let hasStarted = false;
+    let hoveredCell = null;
+    let slamTimeout = null;
+    let recentQuotes = [];
+
+    const endingLayers = {
+      network: true,
+      silent: true,
+      victims: true,
+      flagged: true
+    };
+
+    // DOM Elements
+    const introSceneEl = document.getElementById('introScene');
+    const folderClosedEl = document.getElementById('folderClosed');
+    const folderOpenedEl = document.getElementById('folderOpened');
+    const btnStartCase = document.getElementById('btnStartCase');
+    const crtBootEl = document.getElementById('crtBoot');
+
+    const prisonBarsLayerEl = document.getElementById('prisonBarsLayer');
+    const prisonSlamCaptionEl = document.getElementById('prisonSlamCaption');
+    const slamLine1El = document.getElementById('slamLine1');
+    const slamLine2El = document.getElementById('slamLine2');
+
+    const gridBoardEl = document.getElementById('gridBoard');
+    const sightlineSvgEl = document.getElementById('sightlineSvg');
+    const floatingLayerEl = document.getElementById('floatingLayer');
+    const ledBombsEl = document.getElementById('ledBombs');
+    const ledTimerEl = document.getElementById('ledTimer');
+    const smileySvgEl = document.getElementById('smileySvg');
+    const btnSmiley = document.getElementById('btnSmiley');
+    const btnFlagMode = document.getElementById('btnFlagMode');
+    const chkAlwaysSightlines = document.getElementById('chkAlwaysSightlines');
+    const btnMute = document.getElementById('btnMute');
+    const btnEndSearch = document.getElementById('btnEndSearch');
+    const inspectorTextEl = document.getElementById('inspectorText');
+    const statusLogBoxEl = document.getElementById('statusLogBox');
+    const threatBannerEl = document.getElementById('threatBanner');
+
+    const btnRestart = document.getElementById('btnRestart');
+    const btnBackIntro = document.getElementById('btnBackIntro');
+    const btnBoardOnly = document.getElementById('btnBoardOnly');
+    const btnRestoreReport = document.getElementById('btnRestoreReport');
+
+    /* =========================================================
+       PHASE 1: INTRO INTERACTIONS
+       ========================================================= */
+    function openCaseFolder() {
+      sound.playPaperFlip();
+      folderClosedEl.style.display = 'none';
+      folderOpenedEl.classList.add('is-open');
+    }
+
+    folderClosedEl.addEventListener('click', openCaseFolder);
+    folderClosedEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') openCaseFolder();
+    });
+
+    document.querySelectorAll('.doc-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        sound.playPaperFlip();
+        document.querySelectorAll('.doc-tab').forEach((t) => t.classList.remove('active'));
+        document.querySelectorAll('.doc-pane').forEach((p) => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.tab).classList.add('active');
+      });
+    });
+
+    btnStartCase.addEventListener('click', () => {
+      sound.playBoot();
+      introSceneEl.classList.add('hidden-scene');
+      crtBootEl.classList.add('active');
+      setTimeout(() => {
+        crtBootEl.classList.remove('active');
+        document.body.className = 'phase-game';
+        initGame();
+      }, 850);
+    });
+
+    function returnToIntro() {
+      clearInterval(timerInterval);
+      clearTimeout(slamTimeout);
+      isEnding = false;
+      document.body.className = '';
+      prisonBarsLayerEl.classList.remove('slammed', 'receded');
+      introSceneEl.classList.remove('hidden-scene');
+      folderClosedEl.style.display = 'flex';
+      folderOpenedEl.classList.remove('is-open');
+    }
+
+    /* =========================================================
+       GAME INITIALIZATION & LOGGING
+       ========================================================= */
+    function initGame() {
+      clearInterval(timerInterval);
+      clearTimeout(slamTimeout);
+      timerInterval = null;
+      timerSeconds = 0;
+      revealedCount = 0;
+      flaggedCount = 0;
+      blameShiftCount = 0;
+      fakeBombDrift = 0;
+      isEnding = false;
+      hasStarted = false;
+      hoveredCell = null;
+      recentQuotes = [];
+
+      document.body.className = 'phase-game';
+      prisonBarsLayerEl.classList.remove('slammed', 'receded');
+      sightlineSvgEl.innerHTML = '';
+      floatingLayerEl.innerHTML = '';
+      statusLogBoxEl.innerHTML = '';
+
+      threatBannerEl.innerHTML = '<span>⚠️ <strong>긴급 제보:</strong> 제14구역 폭탄 테러 예고 접수. 구역 내 <strong>폭탄 15개</strong> 매설 추정.</span>';
+      updateEndButtonState();
+      updateInspector(null);
+      addLog('[시스템] 현장 단말기 접속 완료. 좌클릭: 심문(개방) / 우클릭: 격리(체포)', 'log-sys');
+      addLog('[관찰] 제14구역은 아직 고요하다. 그러나 모두가 숨을 죽이고 있다.', '');
+      updateLEDs();
+      renderSmiley('normal');
+
+      board = [];
+      gridBoardEl.innerHTML = '';
+
+      for (let r = 0; r < GRID_SIZE; r++) {
+        const row = [];
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cellEl = document.createElement('div');
+          cellEl.className = 'cell hidden';
+          cellEl.dataset.r = r;
+          cellEl.dataset.c = c;
+          cellEl.setAttribute('role', 'gridcell');
+
+          cellEl.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (flagMode) handleRightClick(r, c);
+            else handleLeftClick(r, c);
+          });
+
+          cellEl.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            handleRightClick(r, c);
+          });
+
+          cellEl.addEventListener('mouseenter', () => {
+            hoveredCell = { r, c };
+            updateInspector(board[r][c]);
+            renderSightlines();
+          });
+
+          cellEl.addEventListener('mouseleave', () => {
+            hoveredCell = null;
+            updateInspector(null);
+            renderSightlines();
+          });
+
+          gridBoardEl.appendChild(cellEl);
+
+          row.push({
+            r,
+            c,
+            el: cellEl,
+            state: 'hidden',       // 'hidden' | 'revealed' | 'flagged' | 'innocent_executed'
+            accuserType: null,     // null | 'instigator' | 'follower' | 'shifted'
+            lastQuote: '',
+            target: null,
+            pastTargets: [],
+            suspicion: 0,
+            peakSuspicion: 0,
+            displayedNumber: 0,
+            wasAccused: false,
+            everAccusedSomeone: false,
+            everShifted: false,
+            justConverted: false,
+            justRevealedInnocent: false
+          });
+        }
+        board.push(row);
+      }
+    }
+
+    function addLog(text, cls = '') {
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${cls}`;
+      entry.textContent = text;
+      statusLogBoxEl.appendChild(entry);
+      // Keep last 40 entries for smooth scrolling
+      while (statusLogBoxEl.children.length > 40) {
+        statusLogBoxEl.removeChild(statusLogBoxEl.firstChild);
+      }
+      statusLogBoxEl.scrollTop = statusLogBoxEl.scrollHeight;
+    }
+
+    function startTimerIfNeeded() {
+      if (hasStarted) return;
+      hasStarted = true;
+      timerInterval = setInterval(() => {
+        if (isEnding) return;
+        timerSeconds = Math.min(999, timerSeconds + 1);
+        updateLEDs();
+      }, 1000);
+    }
+
+    function updateLEDs(glitch = false) {
+      const remaining = FAKE_BOMB_BASE + fakeBombDrift - flaggedCount;
+      ledBombsEl.textContent = remaining < 0
+        ? '-' + String(Math.min(99, Math.abs(remaining))).padStart(2, '0')
+        : String(remaining).padStart(3, '0');
+      ledTimerEl.textContent = String(timerSeconds).padStart(3, '0');
+
+      if (glitch) {
+        ledBombsEl.classList.remove('glitch');
+        void ledBombsEl.offsetWidth;
+        ledBombsEl.classList.add('glitch');
+      }
+    }
+
+    /* =========================================================
+       PSYCHOLOGICAL SIMULATION ENGINE
+       ========================================================= */
+    function getNeighbors(r, c) {
+      const list = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+            list.push(board[nr][nc]);
+          }
+        }
+      }
+      return list;
+    }
+
+    function getGlobalParanoia() {
+      return Math.min(1, (revealedCount + flaggedCount * 2.6) / 50);
+    }
+
+    function recomputeAllSuspicionAndNumbers() {
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          board[r][c].suspicion = 0;
+        }
+      }
+
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = board[r][c];
+          if (cell.state === 'revealed' && cell.target) {
+            const t = board[cell.target.r][cell.target.c];
+            if (t.state === 'hidden' || t.state === 'flagged') {
+              t.suspicion += 1;
+              t.wasAccused = true;
+            } else {
+              cell.target = null;
+              cell.accuserType = null;
+            }
+          }
+        }
+      }
+
+      const paranoia = getGlobalParanoia();
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = board[r][c];
+          if (cell.state === 'revealed') {
+            if (cell.target) {
+              const t = board[cell.target.r][cell.target.c];
+              const neighbors = getNeighbors(r, c);
+              let localSuspects = 0;
+              for (const n of neighbors) {
+                if ((n.state === 'hidden' || n.state === 'flagged') && (n.suspicion > 0 || n.state === 'flagged')) {
+                  localSuspects++;
+                }
+              }
+              const crowdBoost = t.suspicion >= 4 ? 1 : 0;
+              cell.displayedNumber = Math.max(1, Math.min(4, localSuspects + (paranoia > 0.55 ? crowdBoost : 0)));
+            } else {
+              cell.displayedNumber = 0;
+            }
+          }
+        }
+      }
+    }
+
+    function chooseTargetForCell(r, c, excludeCoord = null) {
+      const candidates = getNeighbors(r, c).filter((n) => {
+        if (n.state !== 'hidden' && n.state !== 'flagged') return false;
+        if (excludeCoord && n.r === excludeCoord.r && n.c === excludeCoord.c) return false;
+        return true;
+      });
+
+      if (candidates.length === 0) return null;
+
+      // Prefer neighbors already suspected or flagged so mob clusters form organically
+      const suspected = candidates.filter((n) => n.suspicion > 0 || n.state === 'flagged');
+      if (suspected.length > 0 && Math.random() < 0.85) {
+        suspected.sort((a, b) => (b.suspicion + (b.state === 'flagged' ? 2 : 0)) - (a.suspicion + (a.state === 'flagged' ? 2 : 0)));
+        const topPick = Math.random() < 0.8 ? suspected[0] : pickRandom(suspected);
+        return { targetCell: topPick, isConforming: true };
+      }
+
+      // Otherwise pick a hidden neighbor (slightly favoring interior cells)
+      const interior = candidates.filter((n) => n.r > 0 && n.r < GRID_SIZE - 1 && n.c > 0 && n.c < GRID_SIZE - 1);
+      const pool = interior.length > 0 && Math.random() < 0.7 ? interior : candidates;
+      const chosen = pickRandom(pool);
+      return {
+        targetCell: chosen,
+        isConforming: chosen.suspicion > 0 || chosen.state === 'flagged'
+      };
+    }
+
+    function handleLeftClick(r, c) {
+      if (isEnding) return;
+      const cell = board[r][c];
+      if (cell.state !== 'hidden') return;
+
+      startTimerIfNeeded();
+
+      // Case 1: Opening a cell currently accused by neighbors -> proves innocent, then blame shifts
+      if (cell.suspicion >= 1) {
+        const accusers = getNeighbors(r, c).filter(
+          (n) => n.state === 'revealed' && n.target && n.target.r === r && n.target.c === c
+        );
+
+        cell.state = 'innocent_executed';
+        cell.peakSuspicion = cell.suspicion;
+        cell.justRevealedInnocent = true;
+        revealedCount++;
+
+        const quote = deck.next('victim');
+        cell.lastQuote = quote;
+        recentQuotes.push(quote);
+
+        sound.playHollowThud();
+        spawnFloatingText(r, c, quote, 'type-victim');
+        addLog(`[${r + 1},${c + 1}] 결백 판명 (지목 ${cell.peakSuspicion}명) — "${quote}"`, 'log-victim');
+
+        if (Math.random() < 0.35) {
+          fakeBombDrift += Math.random() < 0.5 ? 1 : -1;
+          updateLEDs(true);
+        }
+
+        recomputeAllSuspicionAndNumbers();
+        renderBoardCells();
+        renderSightlines();
+        updateSmileyByParanoia();
+        updateEndButtonState();
+        updateInspector(cell);
+
+        setTimeout(() => {
+          cell.justRevealedInnocent = false;
+          if (!isEnding && accusers.length > 0) {
+            shiftBlameFrom(r, c, accusers);
+          }
+        }, 780);
+        return;
+      }
+
+      // Case 2: Opening an unaccused cell -> stays silent or starts/joins accusation
+      cell.state = 'revealed';
+      revealedCount++;
+      sound.playClick();
+
+      const paranoia = getGlobalParanoia();
+      const choice = chooseTargetForCell(r, c);
+
+      let speakChance = 0;
+      if (choice) {
+        if (revealedCount <= 2) {
+          speakChance = choice.isConforming ? 0.45 : 0.18;
+        } else if (choice.isConforming) {
+          speakChance = Math.min(0.92, 0.58 + paranoia * 0.4);
+        } else {
+          speakChance = Math.min(0.65, 0.18 + paranoia * 0.52);
+        }
+      }
+
+      if (choice && Math.random() < speakChance) {
+        cell.target = { r: choice.targetCell.r, c: choice.targetCell.c };
+        cell.everAccusedSomeone = true;
+        if (choice.isConforming) {
+          cell.accuserType = 'follower';
+          cell.lastQuote = deck.next('conform');
+        } else {
+          cell.accuserType = 'instigator';
+          cell.lastQuote = deck.next('instigator');
+        }
+        recentQuotes.push(cell.lastQuote);
+        spawnFloatingText(r, c, cell.lastQuote, '');
+        const roleLabel = cell.accuserType === 'instigator' ? '최초 지목' : '동조 밀고';
+        addLog(`[${r + 1},${c + 1}] ${roleLabel} → [${cell.target.r + 1},${cell.target.c + 1}] — "${cell.lastQuote}"`, '');
+      } else {
+        cell.target = null;
+        cell.accuserType = null;
+        cell.lastQuote = deck.next('silent');
+        spawnFloatingText(r, c, cell.lastQuote, '');
+        addLog(`[${r + 1},${c + 1}] 침묵(방조) — "${cell.lastQuote}"`, '');
+      }
+
+      recomputeAllSuspicionAndNumbers();
+      spreadContagion(r, c, false);
+      recomputeAllSuspicionAndNumbers();
+
+      renderBoardCells();
+      renderSightlines();
+      updateSmileyByParanoia();
+      updateEndButtonState();
+      updateInspector(cell);
+    }
+
+    function handleRightClick(r, c) {
+      if (isEnding) return;
+      const cell = board[r][c];
+      if (cell.state !== 'hidden' && cell.state !== 'flagged') return;
+
+      startTimerIfNeeded();
+      sound.playFlag();
+
+      const coord = `[${r + 1},${c + 1}]`;
+      if (cell.state === 'hidden') {
+        cell.state = 'flagged';
+        flaggedCount++;
+        const reaction = deck.next('flagReaction').replace('{coord}', coord);
+        spawnFloatingText(r, c, '격리 조치', 'type-flag');
+        addLog(`[격리] ${reaction}`, 'log-flag');
+        recomputeAllSuspicionAndNumbers();
+        spreadContagion(r, c, true);
+      } else {
+        cell.state = 'hidden';
+        flaggedCount = Math.max(0, flaggedCount - 1);
+        addLog(`[격리 해제] ${coord}의 깃발을 회수했다.`, '');
+      }
+
+      recomputeAllSuspicionAndNumbers();
+      updateLEDs(true);
+      renderBoardCells();
+      renderSightlines();
+      updateSmileyByParanoia();
+      updateEndButtonState();
+      updateInspector(cell);
+    }
+
+    function spreadContagion(centerR, centerC, strongBoost = false) {
+      const paranoia = getGlobalParanoia();
+      if (!strongBoost && revealedCount < 4) return;
+
+      const silentNearby = [];
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const nr = centerR + dr;
+          const nc = centerC + dc;
+          if (nr < 0 || nr >= GRID_SIZE || nc < 0 || nc >= GRID_SIZE) continue;
+          const n = board[nr][nc];
+          if (n.state === 'revealed' && !n.target) {
+            silentNearby.push(n);
+          }
+        }
+      }
+
+      if (silentNearby.length === 0) return;
+
+      const crackProb = Math.min(0.85, (strongBoost ? 0.35 : 0.12) + paranoia * 0.55);
+      let converted = 0;
+
+      // Shuffle nearby silent cells
+      for (let i = silentNearby.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [silentNearby[i], silentNearby[j]] = [silentNearby[j], silentNearby[i]];
+      }
+
+      for (const sCell of silentNearby) {
+        if (converted >= (strongBoost ? 2 : 1)) break;
+        if (Math.random() > crackProb) continue;
+
+        const choice = chooseTargetForCell(sCell.r, sCell.c);
+        if (!choice) continue;
+
+        // Silent cells mainly crack when joining an existing suspicion or flag
+        if (!choice.isConforming && !strongBoost && Math.random() > 0.35) continue;
+
+        sCell.target = { r: choice.targetCell.r, c: choice.targetCell.c };
+        sCell.accuserType = 'follower';
+        sCell.everAccusedSomeone = true;
+        sCell.justConverted = true;
+        sCell.lastQuote = deck.next('crack');
+        recentQuotes.push(sCell.lastQuote);
+
+        spawnFloatingText(sCell.r, sCell.c, sCell.lastQuote, 'type-crack');
+        addLog(`[${sCell.r + 1},${sCell.c + 1}] 침묵 깨짐 → [${sCell.target.r + 1},${sCell.target.c + 1}] — "${sCell.lastQuote}"`, 'log-crack');
+        converted++;
+      }
+
+      if (converted > 0) {
+        sound.playContagion();
+      }
+    }
+
+    function shiftBlameFrom(victimR, victimC, accusers) {
+      if (isEnding || !accusers || accusers.length === 0) return;
+
+      let shifted = 0;
+      let firstQuote = '';
+
+      accusers.forEach((acc, idx) => {
+        if (acc.state !== 'revealed') return;
+        acc.pastTargets.push({ r: victimR, c: victimC });
+
+        const choice = chooseTargetForCell(acc.r, acc.c, { r: victimR, c: victimC });
+        if (choice) {
+          acc.target = { r: choice.targetCell.r, c: choice.targetCell.c };
+          acc.accuserType = 'shifted';
+          acc.everShifted = true;
+          acc.justConverted = true;
+          blameShiftCount++;
+          shifted++;
+
+          acc.lastQuote = deck.next('shift');
+          recentQuotes.push(acc.lastQuote);
+          if (idx === 0 || !firstQuote) {
+            firstQuote = acc.lastQuote;
+            spawnFloatingText(acc.r, acc.c, acc.lastQuote, 'type-shift');
+          }
+        } else {
+          acc.target = null;
+          acc.accuserType = null;
+          acc.displayedNumber = 0;
+          acc.lastQuote = "난 남들 따라 했을 뿐이야.";
+          if (idx === 0 || !firstQuote) {
+            firstQuote = acc.lastQuote;
+            spawnFloatingText(acc.r, acc.c, acc.lastQuote, 'type-shift');
+          }
+        }
+      });
+
+      sound.playContagion();
+      if (shifted > 0) {
+        addLog(`책임 전가: ${shifted}개 칸이 다른 이웃으로 화살표를 돌림 — "${firstQuote}"`, 'log-shift');
+      } else {
+        addLog(`책임 회피: 지목하던 칸들이 슬그머니 숫자를 지우고 침묵으로 돌아갔다.`, 'log-shift');
+      }
+
+      recomputeAllSuspicionAndNumbers();
+      renderBoardCells();
+      renderSightlines();
+      updateSmileyByParanoia();
+      if (hoveredCell) {
+        updateInspector(board[hoveredCell.r][hoveredCell.c]);
+      }
+    }
+
+    /* =========================================================
+       RENDERING CELLS, SIGHTLINES & INSPECTOR
+       ========================================================= */
+    function renderBoardCells() {
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = board[r][c];
+          const el = cell.el;
+
+          el.className = 'cell';
+          el.innerHTML = '';
+
+          if (cell.state === 'hidden') {
+            el.classList.add('hidden');
+            if (cell.suspicion >= 5) {
+              el.classList.add('suspect-tier-3');
+              el.innerHTML = `<span class="reticle"></span><span class="suspect-badge">표적</span>`;
+            } else if (cell.suspicion >= 3) {
+              el.classList.add('suspect-tier-2');
+              el.innerHTML = `<span class="reticle"></span><span class="suspect-badge">👁${cell.suspicion}</span>`;
+            } else if (cell.suspicion >= 1) {
+              el.classList.add('suspect-tier-1');
+              el.innerHTML = `<span class="reticle"></span><span class="suspect-badge">👁${cell.suspicion}</span>`;
+            }
+          } else if (cell.state === 'flagged') {
+            el.classList.add('flagged');
+            el.innerHTML = `
+              <div class="flag-inner">
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-label="격리 깃발">
+                  <path d="M5 17h10v-2H5v2zm4-2h2V4H9v11z" fill="#111"/>
+                  <path d="M11 4L4 7.5 11 11V4z" fill="#dc2626"/>
+                </svg>
+              </div>
+            `;
+          } else if (cell.state === 'innocent_executed') {
+            el.classList.add('innocent-executed');
+            if (cell.justRevealedInnocent) el.classList.add('just-revealed-innocent');
+            el.innerHTML = `
+              <span class="innocent-stamp">결백</span>
+              <span class="innocent-count">지목 ${cell.peakSuspicion}</span>
+            `;
+          } else if (cell.state === 'revealed') {
+            if (cell.target && cell.displayedNumber > 0) {
+              const isInstigator = cell.accuserType === 'instigator';
+              el.classList.add('revealed-accuser', isInstigator ? 'is-instigator' : 'is-follower');
+              if (cell.justConverted) {
+                el.classList.add('just-converted');
+                cell.justConverted = false;
+              }
+
+              if (isInstigator) {
+                const ear = document.createElement('span');
+                ear.className = 'instigator-ear';
+                el.appendChild(ear);
+              }
+
+              const dr = cell.target.r - r;
+              const dc = cell.target.c - c;
+              const dirInfo = DIR_MAP[`${dr},${dc}`];
+
+              const numSpan = document.createElement('span');
+              numSpan.className = `cell-num num-${cell.displayedNumber}`;
+              numSpan.textContent = cell.displayedNumber;
+              numSpan.style.transform = `translate(${dc * 1.5}px, ${dr * 1.5}px) rotate(${dc * 5}deg)`;
+              el.appendChild(numSpan);
+
+              if (dirInfo) {
+                const arrow = document.createElement('span');
+                arrow.className = `dir-arrow ${dirInfo.cls}`;
+                arrow.textContent = dirInfo.sym;
+                el.appendChild(arrow);
+              }
+            } else {
+              el.classList.add('revealed-silent');
+              el.innerHTML = `<span class="silent-emblem">…</span>`;
+            }
+          }
+        }
+      }
+
+      if (isEnding) applyEndingCellHighlights();
+    }
+
+    function renderSightlines() {
+      sightlineSvgEl.innerHTML = '';
+
+      const w = gridBoardEl.offsetWidth;
+      const h = gridBoardEl.offsetHeight;
+      if (!w || !h) return;
+      sightlineSvgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.innerHTML = `
+        <marker id="arrowBright" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+        </marker>
+        <marker id="arrowFaint" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(220, 38, 38, 0.45)" />
+        </marker>
+        <marker id="arrowPast" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(248, 113, 113, 0.35)" />
+        </marker>
+      `;
+      sightlineSvgEl.appendChild(defs);
+
+      const centerOf = (r, c) => {
+        const el = board[r][c].el;
+        return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
+      };
+
+      const drawArrow = (fromR, fromC, toR, toC, style) => {
+        const from = centerOf(fromR, fromC);
+        const to = centerOf(toR, toC);
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const endX = to.x - (dx / len) * 6.5;
+        const endY = to.y - (dy / len) * 6.5;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', from.x);
+        line.setAttribute('y1', from.y);
+        line.setAttribute('x2', endX);
+        line.setAttribute('y2', endY);
+
+        if (style === 'bright') {
+          line.setAttribute('stroke', '#ef4444');
+          line.setAttribute('stroke-width', '2.1');
+          line.setAttribute('marker-end', 'url(#arrowBright)');
+        } else if (style === 'faint') {
+          line.setAttribute('stroke', 'rgba(220, 38, 38, 0.42)');
+          line.setAttribute('stroke-width', '1.3');
+          line.setAttribute('marker-end', 'url(#arrowFaint)');
+        } else {
+          line.setAttribute('stroke', 'rgba(248, 113, 113, 0.32)');
+          line.setAttribute('stroke-width', '1.1');
+          line.setAttribute('stroke-dasharray', '3 3');
+          line.setAttribute('marker-end', 'url(#arrowPast)');
+        }
+        sightlineSvgEl.appendChild(line);
+      };
+
+      if (isEnding) {
+        if (!endingLayers.network) return;
+        for (let r = 0; r < GRID_SIZE; r++) {
+          for (let c = 0; c < GRID_SIZE; c++) {
+            const cell = board[r][c];
+            cell.pastTargets.forEach((pt) => drawArrow(r, c, pt.r, pt.c, 'past'));
+            if (cell.target) drawArrow(r, c, cell.target.r, cell.target.c, 'bright');
+          }
+        }
+        return;
+      }
+
+      if (alwaysShowSightlines) {
+        for (let r = 0; r < GRID_SIZE; r++) {
+          for (let c = 0; c < GRID_SIZE; c++) {
+            const cell = board[r][c];
+            if (cell.state === 'revealed' && cell.target) {
+              drawArrow(r, c, cell.target.r, cell.target.c, 'faint');
+            }
+          }
+        }
+      }
+
+      if (hoveredCell) {
+        const cell = board[hoveredCell.r][hoveredCell.c];
+        if (cell.state === 'revealed' && cell.target) {
+          drawArrow(cell.r, cell.c, cell.target.r, cell.target.c, 'bright');
+        } else if ((cell.state === 'hidden' || cell.state === 'flagged') && cell.suspicion > 0) {
+          getNeighbors(cell.r, cell.c).forEach((n) => {
+            if (n.state === 'revealed' && n.target && n.target.r === cell.r && n.target.c === cell.c) {
+              drawArrow(n.r, n.c, cell.r, cell.c, 'bright');
+            }
+          });
+        }
+      }
+    }
+
+    function updateInspector(cell) {
+      if (!cell) {
+        inspectorTextEl.textContent = '칸 위에 마우스를 올리면 형사의 심문 관찰 메모가 표시됩니다.';
+        return;
+      }
+      const coord = `[${cell.r + 1},${cell.c + 1}]`;
+      if (cell.state === 'hidden') {
+        if (cell.suspicion >= 5) {
+          inspectorTextEl.textContent = `${coord} 마녀사냥 표적 — ${cell.suspicion}개의 시선이 집중되어 고립됨. 개방 시 진실이 드러날 것이다.`;
+        } else if (cell.suspicion >= 3) {
+          inspectorTextEl.textContent = `${coord} 유력 용의 칸 — 이웃 ${cell.suspicion}명이 입을 맞춰 지목 중. 미세한 떨림이 감지된다.`;
+        } else if (cell.suspicion >= 1) {
+          inspectorTextEl.textContent = `${coord} 의혹 제기 — 아직 소수(${cell.suspicion}명)의 수군거림이지만 언제든 무리가 커질 수 있다.`;
+        } else {
+          inspectorTextEl.textContent = `${coord} 미확인 구역 — 아직 누구의 손가락질도 닿지 않은 평온한 닫힌 칸.`;
+        }
+      } else if (cell.state === 'flagged') {
+        inspectorTextEl.textContent = `${coord} 격리(체포)됨 — 증거 없이 붉은 깃발이 꽂혔다. 주변 ${cell.suspicion}명이 이를 지켜보고 있다.`;
+      } else if (cell.state === 'innocent_executed') {
+        inspectorTextEl.textContent = `${coord} 결백한 희생자 — ${cell.peakSuspicion}명의 밀고 끝에 열렸으나 폭탄은 없었다. "${cell.lastQuote}"`;
+      } else if (cell.state === 'revealed') {
+        if (cell.target) {
+          const tCoord = `[${cell.target.r + 1},${cell.target.c + 1}]`;
+          if (cell.accuserType === 'instigator') {
+            inspectorTextEl.textContent = `${coord} 최초 밀고자 — 근거 없이 ${tCoord}을(를) 선동 지목함. "${cell.lastQuote}"`;
+          } else if (cell.accuserType === 'shifted') {
+            inspectorTextEl.textContent = `${coord} 말 바꾼 밀고자 — 오인 후 책임을 피하려 ${tCoord}으로 화살표를 돌림. "${cell.lastQuote}"`;
+          } else {
+            inspectorTextEl.textContent = `${coord} 동조 밀고자 — 옆 사람의 말에 동조해 ${tCoord}을(를) 가리킴. "${cell.lastQuote}"`;
+          }
+        } else {
+          inspectorTextEl.textContent = `${coord} 침묵(방조) — 아무 말도 하지 않고 사태를 방관 중. "${cell.lastQuote}"`;
+        }
+      }
+    }
+
+    function updateSmileyByParanoia() {
+      if (isEnding) { renderSmiley('blank'); return; }
+      const p = getGlobalParanoia();
+      if (p < 0.25) renderSmiley('normal');
+      else if (p < 0.6) renderSmiley('uneasy');
+      else renderSmiley('nervous');
+    }
+
+    function renderSmiley(mood) {
+      let face = `<circle cx="14" cy="14" r="11" fill="#fde047" stroke="#111" stroke-width="1.6"/>`;
+      if (mood === 'normal') {
+        face += `<circle cx="10" cy="11" r="1.5" fill="#111"/><circle cx="18" cy="11" r="1.5" fill="#111"/><path d="M9.5 16.5 Q14 20.5 18.5 16.5" fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round"/>`;
+      } else if (mood === 'uneasy') {
+        face += `<circle cx="10" cy="11" r="1.5" fill="#111"/><circle cx="18" cy="11" r="1.5" fill="#111"/><path d="M10 17.5 L18 17.5" stroke="#111" stroke-width="1.6" stroke-linecap="round"/><path d="M21 7 Q22.5 9.5 21 11 Q19.5 9.5 21 7 Z" fill="#38bdf8" stroke="#0284c7" stroke-width="0.6"/>`;
+      } else if (mood === 'nervous') {
+        face += `<circle cx="10" cy="11" r="2.2" fill="#fff" stroke="#111" stroke-width="1.2"/><circle cx="10.5" cy="11" r="0.9" fill="#111"/><circle cx="18" cy="11" r="2.2" fill="#fff" stroke="#111" stroke-width="1.2"/><circle cx="18.5" cy="11" r="0.9" fill="#111"/><path d="M10 18 Q12 16.5 14 18 T18 18" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round"/>`;
+      } else {
+        face = `<circle cx="14" cy="14" r="11" fill="#94a3b8" stroke="#1e293b" stroke-width="1.6"/><circle cx="10" cy="12" r="1.4" fill="#0f172a"/><circle cx="18" cy="12" r="1.4" fill="#0f172a"/><line x1="10.5" y1="18" x2="17.5" y2="18" stroke="#0f172a" stroke-width="1.5"/>`;
+      }
+      smileySvgEl.innerHTML = face;
+    }
+
+    function spawnFloatingText(r, c, text, extraClass = '') {
+      const cellEl = board[r][c].el;
+      const left = cellEl.offsetLeft + cellEl.offsetWidth / 2;
+      const top = cellEl.offsetTop;
+
+      const caption = document.createElement('div');
+      caption.className = `float-caption ${extraClass}`;
+      caption.textContent = text;
+
+      const boardWidth = gridBoardEl.offsetWidth;
+      const clampedLeft = Math.max(76, Math.min(boardWidth - 76, left));
+      caption.style.left = `${clampedLeft}px`;
+      caption.style.top = `${top}px`;
+
+      floatingLayerEl.appendChild(caption);
+      setTimeout(() => caption.remove(), 2100);
+    }
+
+    /* =========================================================
+       PHASE 3: PRISON BARS SLAM -> ZOOM-OUT TRUTH REPORT
+       ========================================================= */
+    function updateEndButtonState() {
+      if (isEnding) {
+        btnEndSearch.disabled = true;
+        btnEndSearch.classList.remove('ready');
+        btnEndSearch.textContent = '진상 보고 완료';
+        return;
+      }
+
+      const unlocked = revealedCount >= END_UNLOCK_REVEALS || flaggedCount >= END_UNLOCK_FLAGS;
+      if (unlocked) {
+        btnEndSearch.disabled = false;
+        btnEndSearch.classList.add('ready');
+        btnEndSearch.textContent = '수색 종료 · 결과 보고';
+      } else {
+        btnEndSearch.disabled = true;
+        btnEndSearch.classList.remove('ready');
+        btnEndSearch.textContent = `수색 종료 (${revealedCount}/${END_UNLOCK_REVEALS})`;
+      }
+
+      if (revealedCount + flaggedCount >= GRID_SIZE * GRID_SIZE) {
+        triggerPrisonEnding();
+      }
+    }
+
+    function typeText(el, fullText, speed, onDone) {
+      el.textContent = '';
+      let i = 0;
+      const step = () => {
+        if (i < fullText.length) {
+          el.textContent += fullText[i++];
+          setTimeout(step, speed);
+        } else if (onDone) {
+          onDone();
+        }
+      };
+      step();
+    }
+
+    function triggerPrisonEnding() {
+      if (isEnding) return;
+      isEnding = true;
+      clearInterval(timerInterval);
+      updateEndButtonState();
+
+      // 1. Slam Prison Bars down
+      prisonBarsLayerEl.classList.remove('receded');
+      prisonBarsLayerEl.classList.add('slammed');
+      sound.playPrisonSlam();
+
+      setTimeout(() => {
+        document.body.classList.add('slam-shake');
+        setTimeout(() => document.body.classList.remove('slam-shake'), 450);
+      }, 220);
+
+      // 2. Typewriter lines over prison bars
+      slamLine1El.textContent = '';
+      slamLine2El.textContent = '';
+      setTimeout(() => {
+        typeText(slamLine1El, '수사 종결. 발견된 폭탄: 0개. 조력자: 0명.', 32, () => {
+          typeText(slamLine2El, '그러나 무고한 칸은 하나도 없었다.', 42);
+        });
+      }, 360);
+
+      // 3. Prepare report data immediately in background
+      populateEndingReport();
+
+      // 4. Transition to Zoom-Out Report behind bars after 2.6s (or on click)
+      clearTimeout(slamTimeout);
+      slamTimeout = setTimeout(revealTruthReport, 2800);
+    }
+
+    function revealTruthReport() {
+      clearTimeout(slamTimeout);
+      if (!isEnding) return;
+      prisonBarsLayerEl.classList.add('receded');
+      document.body.className = 'phase-ending report-visible';
+      renderSmiley('blank');
+      threatBannerEl.innerHTML = '<span><strong>[진상 확인]</strong> 테러 예고는 허위였습니다. 제14구역 내 실제 폭탄은 0개였습니다.</span>';
+      addLog('[수사 종결] 철창 너머로 제14구역의 진상이 기록되었습니다.', 'log-victim');
+      applyEndingCellHighlights();
+      renderSightlines();
+    }
+
+    prisonSlamCaptionEl.addEventListener('click', revealTruthReport);
+
+    function populateEndingReport() {
+      let executedCount = 0;
+      let silentCount = 0;
+      let shiftersCount = 0;
+      let clusterTargets = new Set();
+
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = board[r][c];
+          if (cell.state === 'innocent_executed') executedCount++;
+          if (cell.everShifted) shiftersCount++;
+          if (!cell.everAccusedSomeone && cell.state !== 'flagged' && cell.state !== 'innocent_executed') {
+            silentCount++;
+          }
+          if ((cell.state === 'hidden' || cell.state === 'flagged') && cell.suspicion >= 2) {
+            clusterTargets.add(`${r},${c}`);
+          }
+        }
+      }
+
+      document.getElementById('statFlagged').textContent = `${flaggedCount}칸`;
+      document.getElementById('statExecuted').textContent = `${executedCount}칸`;
+      document.getElementById('statSilent').textContent = `${silentCount}칸`;
+      document.getElementById('statShifters').textContent = `${shiftersCount}칸`;
+      document.getElementById('statClusters').textContent = `${clusterTargets.size}개 무리`;
+
+      const verdictEl = document.getElementById('endingVerdict');
+      if (executedCount >= 3) {
+        verdictEl.textContent = `폭탄도, 그 위치를 안다던 조력자도 처음부터 존재하지 않았습니다. 그럼에도 당신과 이웃들은 ${executedCount}개의 무고한 칸을 열어젖혔고, 진실이 드러난 뒤에도 손가락질은 멈추지 않았습니다. 이 구역의 진짜 폭탄은 공포 속에 서로를 떠민 사람들의 말이었습니다.`;
+      } else if (flaggedCount >= 5) {
+        verdictEl.textContent = `실제 폭탄도 조력자도 0명이었지만, ${flaggedCount}개의 무고한 칸이 붉은 깃발 아래 격리되었습니다. 증거 없는 구속에 누구도 이의를 제기하지 않았고, 침묵한 ${silentCount}개의 방조자들이 이 감옥을 완성했습니다.`;
+      } else {
+        verdictEl.textContent = `폭탄을 설치했다는 예고도, 조력자가 있다는 말도 모두 실체 없는 거짓이었습니다. 그러나 단 몇 번의 의심만으로 ${clusterTargets.size}개의 마녀사냥 무리가 자라났습니다. 서로를 밀고한 자도, 끝까지 입을 다문 ${silentCount}개의 방조자도 모두 무고하지 않습니다.`;
+      }
+
+      const quoteEl = document.getElementById('endingQuote');
+      const sample = recentQuotes.length > 0 ? pickRandom(recentQuotes) : "폭탄은 처음부터 없었어...";
+      quoteEl.textContent = `채록된 대표 진술: "${sample}"`;
+    }
+
+    function applyEndingCellHighlights() {
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = board[r][c];
+          cell.el.classList.remove('ending-silent-highlight', 'ending-victim-highlight', 'ending-flagged-highlight');
+
+          const isSilent = !cell.everAccusedSomeone && cell.state !== 'flagged' && cell.state !== 'innocent_executed';
+          const isVictim = cell.state === 'innocent_executed' || (cell.wasAccused && cell.state !== 'flagged');
+          const isFlagged = cell.state === 'flagged';
+
+          if (endingLayers.silent && isSilent) cell.el.classList.add('ending-silent-highlight');
+          if (endingLayers.victims && isVictim) cell.el.classList.add('ending-victim-highlight');
+          if (endingLayers.flagged && isFlagged) cell.el.classList.add('ending-flagged-highlight');
+        }
+      }
+    }
+
+    /* =========================================================
+       UI EVENT LISTENERS
+       ========================================================= */
+    btnSmiley.addEventListener('click', initGame);
+    btnRestart.addEventListener('click', initGame);
+    btnBackIntro.addEventListener('click', returnToIntro);
+
+    btnBoardOnly.addEventListener('click', () => {
+      document.body.classList.add('board-only-mode');
+    });
+
+    btnRestoreReport.addEventListener('click', () => {
+      document.body.classList.remove('board-only-mode');
+    });
+
+    btnFlagMode.addEventListener('click', () => {
+      flagMode = !flagMode;
+      btnFlagMode.classList.toggle('active-mode', flagMode);
+      btnFlagMode.textContent = flagMode ? '🚩 격리: ON' : '🚩 격리: OFF';
+    });
+
+    chkAlwaysSightlines.addEventListener('change', (e) => {
+      alwaysShowSightlines = e.target.checked;
+      renderSightlines();
+    });
+
+    btnMute.addEventListener('click', () => {
+      sound.muted = !sound.muted;
+      btnMute.textContent = sound.muted ? '🔇 음소거' : '🔊 소리';
+    });
+
+    btnEndSearch.addEventListener('click', () => {
+      if (!btnEndSearch.disabled) triggerPrisonEnding();
+    });
+
+    document.getElementById('toggleNetwork').addEventListener('click', (e) => {
+      endingLayers.network = !endingLayers.network;
+      e.currentTarget.classList.toggle('active', endingLayers.network);
+      renderSightlines();
+    });
+
+    document.getElementById('toggleSilent').addEventListener('click', (e) => {
+      endingLayers.silent = !endingLayers.silent;
+      e.currentTarget.classList.toggle('active', endingLayers.silent);
+      applyEndingCellHighlights();
+    });
+
+    document.getElementById('toggleVictims').addEventListener('click', (e) => {
+      endingLayers.victims = !endingLayers.victims;
+      e.currentTarget.classList.toggle('active', endingLayers.victims);
+      applyEndingCellHighlights();
+    });
+
+    document.getElementById('toggleFlagged').addEventListener('click', (e) => {
+      endingLayers.flagged = !endingLayers.flagged;
+      e.currentTarget.classList.toggle('active', endingLayers.flagged);
+      applyEndingCellHighlights();
+    });
+
+    window.addEventListener('resize', renderSightlines);
+  </script>
+</body>
+</html>
