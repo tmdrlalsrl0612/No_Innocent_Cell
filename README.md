@@ -6,7 +6,7 @@
 
 https://tmdrlalsrl0612.github.io/No_Innocent_Cell/
 
-링크 클릭 시 설치 없이 플레이 가능
+링크 클릭 시 설치 없이 플레이 가능. 제품설명서는 플레이 후 읽기를 추천.
 
 조작 방법
 
